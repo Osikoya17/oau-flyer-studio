@@ -1,4 +1,5 @@
 import { TEMPLATES, W, H, render } from './templates.js';
+import { detectFace } from './face.js';
 
 /* ===================================================================
    EVENT SETTINGS: set these once per year for everybody.
@@ -48,7 +49,7 @@ const ctx = stage.getContext('2d');
 const STORE = 'oau-flyer-v1';
 
 const assets = { oau: null, nse: null };
-const photo = { img: null, file: null, cutout: false, zoom: 1, dx: 0, dy: 0 };
+const photo = { img: null, file: null, originalSrc: null, cutoutSrc: null, cutout: false, face: null, zoom: 1, dx: 0, dy: 0 };
 const extras = [null, null];
 let current = { event: 'convocation', template: {} };
 let titleBehindTouched = false;
@@ -294,30 +295,73 @@ function detectCutout(img) {
   return clear / (64 * 64) > 0.05;
 }
 
-async function setPhoto(src, { fromRemoval = false } = {}) {
+// photo.originalSrc = the uploaded photo, photo.cutoutSrc = the same photo with the
+// background removed (kept so the user can switch back and forth without re-running).
+const faceCache = new Map();
+async function setPhoto(src, { force = false } = {}) {
   const img = await loadImage(src);
   photo.img = img;
   photo.cutout = detectCutout(img);
+  photo.face = faceCache.get(src) || null;
   photo.zoom = 1; photo.dx = 0; photo.dy = 0;
   $('#zoom').value = 1;
-  if (!titleBehindTouched || fromRemoval) $('#titleBehind').checked = photo.cutout;
-  $('#removeBg').disabled = photo.cutout;
-  $('#bgStatus').textContent = photo.cutout ? 'Cut-out photo detected.' : '';
+  if (!titleBehindTouched || force) $('#titleBehind').checked = photo.cutout;
+  updateBgButtons();
   draw();
+  if (!faceCache.has(src)) {
+    const hint = $('.hint');
+    hint.textContent = 'Finding your face to position the photo…';
+    const face = await detectFace(img);
+    faceCache.set(src, face);
+    hint.textContent = face
+      ? 'Photo positioned around your face. Drag to move it, scroll or pinch to zoom.'
+      : 'Drag the photo to move it. Scroll or pinch to zoom.';
+    if (photo.img === img) {
+      photo.face = face;
+      draw();
+    }
+  }
+}
+
+function updateBgButtons() {
+  const remove = $('#removeBg');
+  const restore = $('#restoreBg');
+  const status = $('#bgStatus');
+  const showingRemoved = photo.img && photo.cutout && photo.cutoutSrc && photo.img.src === photo.cutoutSrc;
+  restore.hidden = !showingRemoved;
+  remove.hidden = !!showingRemoved;
+  remove.disabled = !photo.img || photo.cutout;
+  if (showingRemoved) status.textContent = 'Background removed.';
+  else if (photo.img && photo.cutout) status.textContent = 'Cut-out photo detected.';
+  else status.textContent = '';
 }
 
 $('#photo').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   photo.file = file;
+  if (photo.originalSrc) URL.revokeObjectURL(photo.originalSrc);
+  if (photo.cutoutSrc) URL.revokeObjectURL(photo.cutoutSrc);
+  photo.originalSrc = URL.createObjectURL(file);
+  photo.cutoutSrc = null;
   e.target.closest('.upload').classList.add('has-file');
   e.target.nextElementSibling.textContent = file.name;
-  await setPhoto(URL.createObjectURL(file));
+  try {
+    await setPhoto(photo.originalSrc);
+  } catch {
+    photo.img = null; photo.file = null; photo.originalSrc = null;
+    e.target.nextElementSibling.textContent = 'Upload photo';
+    e.target.closest('.upload').classList.remove('has-file');
+    $('#bgStatus').textContent = "That file couldn't be opened as a picture. Try a JPG or PNG.";
+    updateBgButtons();
+    draw();
+  }
 });
 
 let bgLib = null;
 $('#removeBg').addEventListener('click', async () => {
   if (!photo.file) return;
+  if (photo.cutoutSrc) return setPhoto(photo.cutoutSrc, { force: true });
   const btn = $('#removeBg');
   const status = $('#bgStatus');
   btn.disabled = true;
@@ -331,13 +375,17 @@ $('#removeBg').addEventListener('click', async () => {
         else if (key.startsWith('compute')) status.textContent = 'Removing background…';
       },
     });
-    await setPhoto(URL.createObjectURL(blob), { fromRemoval: true });
-    status.textContent = 'Background removed.';
+    photo.cutoutSrc = URL.createObjectURL(blob);
+    await setPhoto(photo.cutoutSrc, { force: true });
   } catch (err) {
     console.error(err);
     btn.disabled = false;
     status.textContent = 'Could not remove the background here. Try remove.bg, then upload the PNG.';
   }
+});
+
+$('#restoreBg').addEventListener('click', () => {
+  if (photo.originalSrc) setPhoto(photo.originalSrc, { force: true });
 });
 
 for (const i of [0, 1]) {

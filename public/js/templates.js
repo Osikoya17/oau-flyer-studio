@@ -214,6 +214,66 @@ function silhouette(ctx, box, s) {
   ctx.restore();
 }
 
+// Where the photo goes. Each template names a spot for the face, one for normal photos (`full`,
+// kept below the title because the title is drawn over the photo) and one for cut-outs (`cut`,
+// which may overlap the title because the head is drawn in front of it). The photo is scaled
+// and moved so the detected face lands there; the user's zoom/drag then apply on top.
+function placement(tpl, s) {
+  const p = s.photo;
+  const img = p.img;
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  const box = tpl.photoBox;
+  const clip = tpl.photoClip && !p.cutout;
+  const zone = (p.cutout ? tpl.face?.cut : tpl.face?.full) || tpl.face?.full;
+  let face = p.face;
+  if (!face && !p.cutout) face = { cx: iw / 2, cy: ih * 0.3, h: ih * 0.2 }; // typical portrait framing
+
+  let scale, x, y, ax, ay;
+  if (p.cutout && (!face || !zone)) {
+    // No face found: stand the person on the bottom edge of the photo area.
+    scale = box.h / ih;
+    x = box.x + (box.w - iw * scale) / 2;
+    y = box.y + box.h - ih * scale;
+    ax = box.x + box.w / 2; ay = box.y + box.h;
+  } else if (p.cutout) {
+    scale = Math.min(Math.max(zone.h / face.h, (box.h * 0.35) / ih), (box.h * 3) / ih);
+    x = zone.cx - face.cx * scale;
+    y = zone.cy - face.cy * scale;
+    // Let the body reach the bottom if that only means moving down a little; else it fades out.
+    const gap = box.y + box.h - (y + ih * scale);
+    if (gap > 0) y += Math.min(gap, 150);
+    ax = zone.cx; ay = zone.cy;
+  } else if (clip) {
+    // Photo inside a frame (newspaper): cover the frame, face at the zone where possible.
+    scale = Math.max(zone.h / face.h, box.w / iw, box.h / ih);
+    x = Math.min(box.x, Math.max(box.x + box.w - iw * scale, zone.cx - face.cx * scale));
+    y = Math.min(box.y, Math.max(box.y + box.h - ih * scale, zone.cy - face.cy * scale));
+    ax = zone.cx; ay = zone.cy;
+  } else {
+    // Normal photo. Mid and full-length shots fill the flyer's width and bottom; a gap left at
+    // the top (to bring the face below the title) fades into the background. Close-ups would
+    // need a giant face to fill the flyer, so they are sized by the face and fade at the edges.
+    const cover = Math.max(W / iw, (H - zone.cy) / Math.max(1, ih - face.cy));
+    scale = cover * face.h <= zone.h * 1.6 ? Math.max(zone.h / face.h, cover) : (zone.h * 1.3) / face.h;
+    x = zone.cx - face.cx * scale;
+    if (iw * scale >= W) x = Math.min(0, Math.max(W - iw * scale, x));
+    y = zone.cy - face.cy * scale;
+    if (ih * scale >= H && y + ih * scale < H) y = H - ih * scale;
+    ax = zone.cx; ay = zone.cy;
+  }
+  // user zoom around the face (or the feet), then drag
+  const z = p.zoom;
+  return {
+    x: ax - (ax - x) * z + p.dx,
+    y: ay - (ay - y) * z + p.dy,
+    w: iw * scale * z,
+    h: ih * scale * z,
+    clip,
+  };
+}
+
+let fadeCanvas = null;
 function drawPhoto(ctx, s, tpl) {
   const p = s.photo;
   const box = tpl.photoBox;
@@ -228,30 +288,53 @@ function drawPhoto(ctx, s, tpl) {
     ctx.restore();
     return;
   }
-  const img = p.img;
-  if (s.grayscale) ctx.filter = 'grayscale(1) contrast(1.12) brightness(0.95)';
-  if (tpl.photoClip && !p.cutout) {
-    // A normal photo fills the template's photo frame.
-    const scale = Math.max(box.w / img.width, box.h / img.height) * p.zoom;
-    const w = img.width * scale, h = img.height * scale;
-    ctx.drawImage(img, box.x + (box.w - w) / 2 + p.dx, box.y + (box.h - h) / 2 + p.dy, w, h);
-  } else if (p.cutout) {
-    // Fit the person's height into the template's photo area, standing on its bottom edge.
-    const scale = (box.h / img.height) * p.zoom;
-    const w = img.width * scale, h = img.height * scale;
-    const x = box.x + (box.w - w) / 2 + p.dx;
-    const y = box.y + box.h - h + p.dy;
-    if (tpl.photoShadow) {
+  const r = placement(tpl, s);
+  const filter = s.grayscale ? 'grayscale(1) contrast(1.12) brightness(0.95)' : 'none';
+  // Edges of the photo that fall inside the flyer get faded so they blend into the background.
+  const fade = r.clip ? {} : {
+    top: !p.cutout && r.y > 0.5,
+    bottom: r.y + r.h < H - 0.5,
+    left: !p.cutout && r.x > 0.5,
+    right: !p.cutout && r.x + r.w < W - 0.5,
+  };
+  const shadow = p.cutout && tpl.photoShadow;
+  if (!fade.top && !fade.bottom && !fade.left && !fade.right) {
+    ctx.filter = filter;
+    if (shadow) {
       ctx.shadowColor = tpl.photoShadow;
       ctx.shadowBlur = 40;
       ctx.shadowOffsetY = 10;
     }
-    ctx.drawImage(img, x, y, w, h);
+    ctx.drawImage(p.img, r.x, r.y, r.w, r.h);
   } else {
-    // A normal (non cut-out) photo fills the whole flyer.
-    const scale = Math.max(W / img.width, H / img.height) * p.zoom;
-    const w = img.width * scale, h = img.height * scale;
-    ctx.drawImage(img, (W - w) / 2 + p.dx, (H - h) / 2 + p.dy, w, h);
+    fadeCanvas ??= document.createElement('canvas');
+    fadeCanvas.width = W; fadeCanvas.height = H;
+    const f = fadeCanvas.getContext('2d');
+    f.clearRect(0, 0, W, H);
+    f.filter = filter;
+    f.drawImage(p.img, r.x, r.y, r.w, r.h);
+    f.filter = 'none';
+    f.globalCompositeOperation = 'destination-in';
+    const mask = (x0, y0, x1, y1, len) => {
+      const g = f.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(Math.min(1, len), 'rgba(0,0,0,1)');
+      g.addColorStop(1, 'rgba(0,0,0,1)');
+      f.fillStyle = g;
+      f.fillRect(0, 0, W, H);
+    };
+    const fy = Math.min(240, r.h * 0.3), fx = Math.min(200, r.w * 0.25);
+    if (fade.top) mask(0, r.y, 0, r.y + fy, 1);
+    if (fade.bottom) mask(0, r.y + r.h, 0, r.y + r.h - fy, 1);
+    if (fade.left) mask(r.x, 0, r.x + fx, 0, 1);
+    if (fade.right) mask(r.x + r.w, 0, r.x + r.w - fx, 0, 1);
+    f.globalCompositeOperation = 'source-over';
+    if (shadow) {
+      ctx.shadowColor = tpl.photoShadow;
+      ctx.shadowBlur = 40;
+      ctx.shadowOffsetY = 10;
+    }
+    ctx.drawImage(fadeCanvas, 0, 0);
   }
   ctx.restore();
   if (!p.cutout && tpl.scrim) tpl.scrim(ctx, s);
@@ -293,6 +376,7 @@ const GOLD = '#E6BE73';
 
 const gradNoir = {
   id: 'grad-noir',
+  face: { full: { cx: 540, cy: 600, h: 210 }, cut: { cx: 540, cy: 430, h: 200 } },
   event: 'convocation',
   name: 'Graduate · Noir',
   grayscale: true,
@@ -364,6 +448,7 @@ const MAROON = '#9E1B1E';
 
 const gradEditorial = {
   id: 'grad-editorial',
+  face: { full: { cx: 560, cy: 420, h: 210 }, cut: { cx: 560, cy: 340, h: 200 } },
   event: 'convocation',
   name: 'Graduate · Editorial',
   grayscale: false,
@@ -555,6 +640,7 @@ function card(ctx, cx, cy, w, h, rot, s, img, logoImg, blur = 0) {
 
 const oath = {
   id: 'induction-oath',
+  face: { full: { cx: 540, cy: 670, h: 200 }, cut: { cx: 540, cy: 520, h: 180 } },
   event: 'induction',
   name: 'Induction & Oath',
   grayscale: false,
@@ -643,6 +729,7 @@ const PINK = '#F6B8C6';
 
 const engineer = {
   id: 'induction-engineer',
+  face: { full: { cx: 600, cy: 560, h: 200 }, cut: { cx: 600, cy: 450, h: 190 } },
   event: 'induction',
   name: 'The Engineer',
   grayscale: false,
@@ -711,6 +798,7 @@ const engineer = {
 
 const congrats = {
   id: 'induction-congrats',
+  face: { full: { cx: 557, cy: 665, h: 220 }, cut: { cx: 557, cy: 540, h: 210 } },
   event: 'induction',
   name: 'Congratulations',
   grayscale: false,
@@ -739,9 +827,10 @@ const congrats = {
     vgrad(ctx, 0, 480, 'rgba(240,240,240,.9)', 'rgba(240,240,240,0)');
     vgrad(ctx, 980, H, 'rgba(240,240,240,0)', 'rgba(240,240,240,.92)');
   },
-  title(ctx) {
+  title(ctx, s) {
     text(ctx, 'CONGRATULATIONS ON YOUR', W / 2, 212, { size: 34, weight: 600, color: '#111', align: 'center', tracking: 0.12, maxWidth: 780 });
     text(ctx, 'INDUCTION', W / 2, 400, { family: 'Archivo Black', size: 220, color: '#111', align: 'center', maxWidth: 1020 });
+    if (!s.titleBehind) return; // the white panel would sit over the face of a normal photo
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.12)';
     ctx.shadowBlur = 20;
@@ -793,6 +882,7 @@ function vertical(ctx, str, x, y, o) {
 
 const greatIfe = {
   id: 'grad-great-ife',
+  face: { full: { cx: 540, cy: 685, h: 210 }, cut: { cx: 540, cy: 480, h: 200 } },
   event: 'convocation',
   name: 'Great Ifẹ',
   grayscale: false,
@@ -859,6 +949,7 @@ const NEWS_RED = '#b3191f';
 
 const gazette = {
   id: 'grad-gazette',
+  face: { full: { cx: 350, cy: 700, h: 200 }, cut: { cx: 350, cy: 700, h: 200 } },
   event: 'convocation',
   name: 'The Graduate Times',
   grayscale: true,
@@ -946,6 +1037,7 @@ function field(ctx, label, value, x, y, maxWidth, o = {}) {
 
 const boarding = {
   id: 'grad-boarding',
+  face: { full: { cx: 540, cy: 675, h: 220 }, cut: { cx: 540, cy: 520, h: 210 } },
   event: 'convocation',
   name: 'Boarding Pass',
   grayscale: false,
@@ -1061,6 +1153,7 @@ const BP_LIGHT = '#9fd3ff';
 
 const blueprint = {
   id: 'induction-blueprint',
+  face: { full: { cx: 730, cy: 680, h: 210 }, cut: { cx: 730, cy: 540, h: 200 } },
   event: 'induction',
   name: 'Blueprint',
   grayscale: false,
@@ -1206,6 +1299,7 @@ function stamp(ctx, cx, cy, rot, rows) {
 
 const siteReady = {
   id: 'induction-site',
+  face: { full: { cx: 540, cy: 680, h: 210 }, cut: { cx: 540, cy: 560, h: 200 } },
   event: 'induction',
   name: 'Site Ready',
   grayscale: false,
@@ -1236,7 +1330,7 @@ const siteReady = {
     logo(ctx, s.assets.oau, W / 2 - 34, 110, 58);
     logo(ctx, s.assets.nse, W / 2 + 34, 110, 58);
 
-    stamp(ctx, 870, 720, -0.2, ['INDUCTED', 'N.S.E · O.A.U.', s.d.dots]);
+    stamp(ctx, 885, 865, -0.2, ['INDUCTED', 'N.S.E · O.A.U.', s.d.dots]);
 
     const sh = { color: 'rgba(0,0,0,.85)', blur: 16 };
     if (s.prefixUpper) text(ctx, s.prefixUpper, 60, 1010, { size: 32, weight: 700, color: HAZARD, tracking: 0.1, shadow: sh });
