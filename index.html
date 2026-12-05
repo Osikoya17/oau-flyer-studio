@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OAU Flyer Studio · Convocation & NSE Induction</title>
+  <link rel="icon" href="assets/oau-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Bodoni+Moda:wght@400;500;700&family=Great+Vibes&family=Oswald:wght@500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Poppins:ital,wght@0,400;0,500;0,600;0,700;0,800;1,600&family=Rubik+Dirt&family=Space+Mono&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="assets/oau-logo.png" alt="">
+      <div>
+        <strong>OAU Flyer Studio</strong>
+        <span>Convocation & NSE Induction flyers</span>
+      </div>
+    </div>
+    <div class="event-switch" role="radiogroup" aria-label="Event">
+      <label><input type="radio" name="event" value="convocation" checked><span>Convocation</span></label>
+      <label><input type="radio" name="event" value="induction"><span>NSE Induction</span></label>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="preview" aria-label="Preview">
+      <div class="stage-wrap">
+        <canvas id="stage" width="1080" height="1350"></canvas>
+      </div>
+      <p class="hint">Drag the photo to move it. Scroll or pinch to zoom.</p>
+      <div class="actions">
+        <button id="download" class="btn primary" type="button">Download flyer (PNG)</button>
+        <button id="share" class="btn" type="button" hidden>Share</button>
+      </div>
+      <p id="formError" class="error" role="alert"></p>
+    </section>
+
+    <form id="form" class="panel" autocomplete="on" novalidate>
+      <fieldset>
+        <legend>1. Pick a design</legend>
+        <div id="designs" class="designs"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>2. Your name</legend>
+        <div class="grid">
+          <label class="f-prefix">Title
+            <input name="prefix" list="prefixes" placeholder="e.g. Engr.">
+          </label>
+          <label class="f-wide">Surname *
+            <input name="surname" required autocomplete="family-name" placeholder="e.g. Adebayo">
+          </label>
+          <label>First name *
+            <input name="firstName" required autocomplete="given-name" placeholder="e.g. Oluwaseun">
+          </label>
+          <label>Middle name
+            <input name="middleName" autocomplete="additional-name" placeholder="Optional">
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>3. Your programme</legend>
+        <div class="grid">
+          <label class="f-full">Faculty
+            <select name="faculty"></select>
+          </label>
+          <label class="f-full">Department *
+            <input name="department" required list="departments" placeholder="e.g. Civil Engineering">
+          </label>
+          <label>Degree
+            <input name="degree" list="degrees" placeholder="B.Sc.">
+          </label>
+          <label class="conv-only">Graduating class (year)
+            <input name="year" type="number" min="1962" max="2100" inputmode="numeric">
+          </label>
+          <label class="f-full conv-only">Class of degree
+            <select name="classOfDegree">
+              <option value="">Don't show</option>
+              <option>First Class Honours</option>
+              <option>Second Class Honours (Upper Division)</option>
+              <option>Second Class Honours (Lower Division)</option>
+              <option>Third Class Honours</option>
+              <option>Pass</option>
+            </select>
+          </label>
+          <label class="f-full">Letters after your name
+            <input name="credentials" placeholder="">
+            <small>Leave empty to use the suggestion shown.</small>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>4. Your photo</legend>
+        <label class="upload">
+          <input id="photo" type="file" accept="image/*">
+          <span>Upload photo</span>
+        </label>
+        <p class="note">Best result: a portrait photo with the background removed (a PNG cut-out), so the big title can sit behind your head like the samples.</p>
+        <div class="row">
+          <button id="removeBg" class="btn small" type="button" disabled>Remove background</button>
+          <span id="bgStatus" class="status"></span>
+        </div>
+        <label class="range">Size
+          <input id="zoom" type="range" min="0.4" max="2.5" step="0.01" value="1">
+        </label>
+        <div class="row checks">
+          <label><input id="grayscale" type="checkbox"> Black &amp; white photo</label>
+          <label><input id="titleBehind" type="checkbox" checked> Title behind my head</label>
+          <button id="resetPhoto" class="btn small ghost" type="button">Reset position</button>
+        </div>
+        <div id="extrasBox" class="extras" hidden>
+          <p class="note">This design has two photo cards beside you. Add two more pictures (optional), otherwise the cards show the crests.</p>
+          <div class="row">
+            <label class="upload small"><input id="extra0" type="file" accept="image/*"><span>Left card photo</span></label>
+            <label class="upload small"><input id="extra1" type="file" accept="image/*"><span>Right card photo</span></label>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>5. Event details</legend>
+        <p class="note" id="eventNote">These are filled in for everyone. Change them only if yours differ.</p>
+        <div class="grid">
+          <label>Date
+            <input name="date" type="date">
+          </label>
+          <label>Time
+            <input name="time" type="time">
+          </label>
+          <label class="f-full">Venue
+            <input name="venue">
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset id="quoteBox" hidden>
+        <legend>6. Quote or Bible verse</legend>
+        <div class="grid">
+          <label class="f-full">Quote
+            <textarea name="quote" rows="3" maxlength="200"></textarea>
+          </label>
+          <label class="f-full">Reference
+            <input name="quoteRef" placeholder="e.g. Psalm 60:12">
+          </label>
+        </div>
+      </fieldset>
+    </form>
+  </main>
+
+  <datalist id="prefixes">
+    <option value="Engr."><option value="Mr."><option value="Miss"><option value="Mrs."><option value="Dr.">
+  </datalist>
+  <datalist id="departments"></datalist>
+  <datalist id="degrees">
+    <option value="B.Sc."><option value="B.A."><option value="B.Ed."><option value="B.Agric."><option value="B.Pharm.">
+    <option value="MBChB"><option value="BChD"><option value="LL.B."><option value="B.N.Sc."><option value="B.MLS">
+    <option value="M.Sc."><option value="M.A."><option value="MBA"><option value="Ph.D.">
+  </datalist>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
