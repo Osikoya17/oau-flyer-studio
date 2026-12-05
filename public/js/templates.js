@@ -367,7 +367,21 @@ export function render(ctx, tpl, s) {
     tpl.title(ctx, s);
   }
   tpl.fg(ctx, s);
+  drawCredit(ctx, tpl);
   ctx.restore();
+}
+
+/* ------------------------------------------------------------------ designer credit */
+
+export const CREDIT = 'DESIGNED BY RANMI';
+
+// Small credit in the bottom-right corner. Templates can move it or change its colour with `credit`.
+function drawCredit(ctx, tpl) {
+  const c = { x: W - 32, y: H - 22, color: 'rgba(255,255,255,.7)', family: 'Poppins', shadow: true, ...tpl.credit };
+  text(ctx, CREDIT, c.x, c.y, {
+    family: c.family, size: 13, weight: 600, color: c.color, align: 'right', tracking: 0.25,
+    shadow: c.shadow ? { color: 'rgba(0,0,0,.55)', blur: 6, y: 1 } : undefined,
+  });
 }
 
 /* ------------------------------------------------------------------ templates */
@@ -798,6 +812,7 @@ const engineer = {
 
 const congrats = {
   id: 'induction-congrats',
+  credit: { y: H - 12, color: 'rgba(17,17,17,.55)', shadow: false },
   face: { full: { cx: 557, cy: 665, h: 220 }, cut: { cx: 557, cy: 540, h: 210 } },
   event: 'induction',
   name: 'Congratulations',
@@ -882,6 +897,7 @@ function vertical(ctx, str, x, y, o) {
 
 const greatIfe = {
   id: 'grad-great-ife',
+  credit: { y: H - 9, color: 'rgba(242,183,5,.85)' },
   face: { full: { cx: 540, cy: 685, h: 210 }, cut: { cx: 540, cy: 480, h: 200 } },
   event: 'convocation',
   name: 'Great Ifẹ',
@@ -949,6 +965,7 @@ const NEWS_RED = '#b3191f';
 
 const gazette = {
   id: 'grad-gazette',
+  credit: { y: H - 14, color: 'rgba(27,27,27,.65)', family: 'Space Mono', shadow: false },
   face: { full: { cx: 350, cy: 700, h: 200 }, cut: { cx: 350, cy: 700, h: 200 } },
   event: 'convocation',
   name: 'The Graduate Times',
@@ -1299,6 +1316,7 @@ function stamp(ctx, cx, cy, rot, rows) {
 
 const siteReady = {
   id: 'induction-site',
+  credit: { y: H - 70 },
   face: { full: { cx: 540, cy: 680, h: 210 }, cut: { cx: 540, cy: 560, h: 200 } },
   event: 'induction',
   name: 'Site Ready',
