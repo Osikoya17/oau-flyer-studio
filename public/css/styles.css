@@ -116,7 +116,8 @@ input.invalid { border-color: #b42318; background: #fff5f4; }
 
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; padding: 14px; }
-  .preview { position: static; order: -1; max-width: 520px; margin: 0 auto; width: 100%; }
+  /* on phones: fill in the form first, then see the full flyer and download */
+  .preview { position: static; order: 1; max-width: 520px; margin: 0 auto; width: 100%; }
   .top { padding: 10px 14px; }
 }
 @media (max-width: 420px) {

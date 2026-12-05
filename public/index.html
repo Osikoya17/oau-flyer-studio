@@ -40,12 +40,7 @@
 
     <form id="form" class="panel" autocomplete="on" novalidate>
       <fieldset>
-        <legend>1. Pick a design</legend>
-        <div id="designs" class="designs"></div>
-      </fieldset>
-
-      <fieldset>
-        <legend>2. Your name</legend>
+        <legend>1. Your name</legend>
         <div class="grid">
           <label class="f-prefix">Title
             <input name="prefix" list="prefixes" placeholder="e.g. Engr.">
@@ -63,7 +58,7 @@
       </fieldset>
 
       <fieldset>
-        <legend>3. Your programme</legend>
+        <legend>2. Your programme</legend>
         <div class="grid">
           <label class="f-full">Faculty
             <select name="faculty"></select>
@@ -95,7 +90,7 @@
       </fieldset>
 
       <fieldset>
-        <legend>4. Your photo</legend>
+        <legend>3. Your photo</legend>
         <label class="upload">
           <input id="photo" type="file" accept="image/*">
           <span>Upload photo</span>
@@ -121,6 +116,12 @@
             <label class="upload small"><input id="extra1" type="file" accept="image/*"><span>Right card photo</span></label>
           </div>
         </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>4. Pick a design</legend>
+        <p class="note">Each design shows your name and photo, so you can see how it looks on you.</p>
+        <div id="designs" class="designs"></div>
       </fieldset>
 
       <fieldset>

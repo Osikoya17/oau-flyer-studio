@@ -187,33 +187,6 @@ function noise(ctx, seed, count, color, maxAlpha) {
 
 /* ------------------------------------------------------------------ photo */
 
-// Grey figure shown until the user uploads a photo.
-function silhouette(ctx, box, s) {
-  const p = s.photo;
-  const hh = box.h * p.zoom;
-  const cx = box.x + box.w / 2 + p.dx;
-  const top = box.y + box.h - hh + p.dy;
-  ctx.save();
-  const g = ctx.createLinearGradient(0, top, 0, top + hh);
-  g.addColorStop(0, '#a3a3a3');
-  g.addColorStop(1, '#4f4f4f');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.ellipse(cx, top + hh * 0.2, hh * 0.095, hh * 0.12, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(cx - hh * 0.05, top + hh * 0.3);
-  ctx.lineTo(cx + hh * 0.05, top + hh * 0.3);
-  ctx.lineTo(cx + hh * 0.06, top + hh * 0.37);
-  ctx.bezierCurveTo(cx + hh * 0.29, top + hh * 0.39, cx + hh * 0.33, top + hh * 0.5, cx + hh * 0.35, top + hh);
-  ctx.lineTo(cx - hh * 0.35, top + hh);
-  ctx.bezierCurveTo(cx - hh * 0.33, top + hh * 0.5, cx - hh * 0.29, top + hh * 0.39, cx - hh * 0.06, top + hh * 0.37);
-  ctx.closePath();
-  ctx.fill();
-  text(ctx, 'YOUR PHOTO', cx, top + hh * 0.5, { size: 30, weight: 700, color: 'rgba(255,255,255,.75)', align: 'center', tracking: 0.15 });
-  ctx.restore();
-}
-
 // Where the photo goes. Each template names a spot for the face, one for normal photos (`full`,
 // kept below the title because the title is drawn over the photo) and one for cut-outs (`cut`,
 // which may overlap the title because the head is drawn in front of it). The photo is scaled
@@ -284,7 +257,7 @@ function drawPhoto(ctx, s, tpl) {
     ctx.clip();
   }
   if (!p.img) {
-    silhouette(ctx, box, s);
+    // No photo yet: leave the space empty.
     ctx.restore();
     return;
   }
@@ -845,7 +818,8 @@ const congrats = {
   title(ctx, s) {
     text(ctx, 'CONGRATULATIONS ON YOUR', W / 2, 212, { size: 34, weight: 600, color: '#111', align: 'center', tracking: 0.12, maxWidth: 780 });
     text(ctx, 'INDUCTION', W / 2, 400, { family: 'Archivo Black', size: 220, color: '#111', align: 'center', maxWidth: 1020 });
-    if (!s.titleBehind) return; // the white panel would sit over the face of a normal photo
+    // The white panel frames a cut-out face: skip it with no photo, or over a normal photo's face.
+    if (!s.titleBehind || !s.photo.img) return;
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,.12)';
     ctx.shadowBlur = 20;
